@@ -1,0 +1,9 @@
+# keys.txt — master list of SerpApi API keys (one per line).
+#
+# Copy this file to `keys.txt` and put your real keys below, one per line.
+# `keys.txt` is gitignored and must NEVER be committed.
+#
+# Blank lines and lines starting with `#` are ignored.
+
+# 0000000000000000000000000000000000000000000000000000000000000000
+# 1111111111111111111111111111111111111111111111111111111111111111
