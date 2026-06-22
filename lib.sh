@@ -1,0 +1,41 @@
+#!/bin/bash
+
+# Shared helpers for the SerpApi key router.
+#
+# Sourced by refresh_keys.sh and get_key.sh. Defines the DB location and the
+# schema initializer so both scripts agree on the same store layout.
+#
+# Requires: sqlite3
+#
+# DISCLAIMER: For security research purposes only.
+
+# Resolve the directory of the *sourcing* script so DB_FILE is stable no matter
+# the caller's CWD. BASH_SOURCE[1] is the script that sourced this file.
+LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DB_FILE="$LIB_DIR/keys.db"
+
+# Create the keys table if missing and set pragmas for concurrent access.
+#   - WAL lets readers and a writer coexist (good for parallel get_key calls).
+#   - busy_timeout makes a locked DB wait instead of failing immediately.
+init_db() {
+    sqlite3 "$DB_FILE" <<'SQL'
+PRAGMA journal_mode=WAL;
+PRAGMA busy_timeout=5000;
+CREATE TABLE IF NOT EXISTS keys (
+    api_key            TEXT PRIMARY KEY,
+    account_status     TEXT,
+    searches_per_month INTEGER DEFAULT 0,
+    plan_searches_left INTEGER DEFAULT 0,
+    local_left         INTEGER DEFAULT 0,  -- live counter, decremented by get_key
+    served_count       INTEGER DEFAULT 0,  -- deliveries since last refresh (rotation)
+    eligible           INTEGER DEFAULT 0,  -- 1 = usable, 0 = invalid/restricted
+    last_refresh       TEXT,
+    last_served        TEXT
+);
+SQL
+}
+
+# Escape single quotes for safe inlining into SQL string literals.
+sql_escape() {
+    printf "%s" "$1" | sed "s/'/''/g"
+}

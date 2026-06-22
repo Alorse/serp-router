@@ -1,0 +1,10 @@
+# Secrets — NEVER commit API keys
+keys.txt
+
+# Derived state (regenerable via refresh_keys.sh)
+keys.db
+keys.db-wal
+keys.db-shm
+
+# Logs
+*.log
