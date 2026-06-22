@@ -18,9 +18,9 @@ DB_FILE="$LIB_DIR/keys.db"
 #   - WAL lets readers and a writer coexist (good for parallel get_key calls).
 #   - busy_timeout makes a locked DB wait instead of failing immediately.
 init_db() {
-    sqlite3 "$DB_FILE" <<'SQL'
+    # Redirect stdout to /dev/null so the PRAGMA result rows ("wal") don't leak.
+    sqlite3 "$DB_FILE" >/dev/null <<'SQL'
 PRAGMA journal_mode=WAL;
-PRAGMA busy_timeout=5000;
 CREATE TABLE IF NOT EXISTS keys (
     api_key            TEXT PRIMARY KEY,
     account_status     TEXT,

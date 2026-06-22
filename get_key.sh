@@ -40,6 +40,7 @@ NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 # refer to the exact same row (no same-second ambiguity, no RETURNING needed —
 # portable to old sqlite). TEMP is per-connection, so parallel callers don't mix.
 key=$(sqlite3 "$DB_FILE" <<SQL
+.timeout 5000
 BEGIN IMMEDIATE;
 
 CREATE TEMP TABLE pick AS

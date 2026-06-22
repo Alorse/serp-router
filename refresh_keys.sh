@@ -90,6 +90,7 @@ while IFS= read -r key; do
 
     # UPSERT: refresh the API-truth columns and RESET the live counters.
     sqlite3 "$DB_FILE" <<SQL
+.timeout 5000
 INSERT INTO keys (api_key, account_status, searches_per_month, plan_searches_left,
                   local_left, served_count, eligible, last_refresh)
 VALUES ('$key_esc', '$status_esc', $searches_per_month, $plan_searches_left,
