@@ -46,34 +46,28 @@ while IFS= read -r key; do
     [[ -z "$key" || "$key" == \#* ]] && continue
     N_TOTAL=$((N_TOTAL + 1))
 
-    resp=$(curl -s -w '\n%{http_code}' -G 'https://serpapi.com/account' --data-urlencode "api_key=$key")
-    status_code=$(echo "$resp" | tail -n1)
-    body=$(echo "$resp" | sed '$d')
+    # fetch_account returns one TSV row: http_code, account_status, plan_name,
+    # searches_per_month, plan_searches_left (timeouts + numeric coercion built in).
+    # Parse with awk re-joining on comma + IFS=',': IFS=$'\t' read collapses empty
+    # fields (e.g. plan_name on a non-200), misaligning the numeric columns and
+    # breaking the UPSERT. plan_name may contain spaces, never commas.
+    IFS=',' read -r status_code account_status _plan_name searches_per_month plan_searches_left \
+        < <(fetch_account "$key" | awk -F'\t' '{print $1","$2","$3","$4","$5}')
+
+    # Belt-and-suspenders: guarantee the two SQL-integers are real integers even
+    # if fetch_account's coercion is ever bypassed, so the UPSERT can't emit
+    # bare commas from an empty value.
+    [[ "$searches_per_month" =~ ^[0-9]+$ ]] || searches_per_month=0
+    [[ "$plan_searches_left" =~ ^[0-9]+$ ]] || plan_searches_left=0
 
     short="${key:0:12}…"
 
-    if [ "$status_code" = "200" ]; then
-        account_status=$(echo "$body" | jq -r '.account_status // "unknown"')
-        searches_per_month=$(echo "$body" | jq -r '.searches_per_month // 0')
-        plan_searches_left=$(echo "$body" | jq -r '.plan_searches_left // 0')
-
-        # "verified email" accounts are restricted — searches do NOT work, so
-        # mark them ineligible (same convention as validate_keys.sh).
-        if echo "$account_status" | grep -qi 'verified email'; then
-            eligible=0
-        else
-            eligible=1
-        fi
+    # Eligible = answered 200 AND not a "verified email" restricted account.
+    if [ "$status_code" = "200" ] && ! is_restricted "$account_status"; then
+        eligible=1
     else
-        account_status="http_${status_code}"
-        searches_per_month=0
-        plan_searches_left=0
         eligible=0
     fi
-
-    # Guard against non-numeric jq output before doing arithmetic / SQL.
-    [[ "$searches_per_month" =~ ^[0-9]+$ ]] || searches_per_month=0
-    [[ "$plan_searches_left" =~ ^[0-9]+$ ]] || plan_searches_left=0
 
     if [ "$eligible" = "1" ]; then
         N_ELIGIBLE=$((N_ELIGIBLE + 1))

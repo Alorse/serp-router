@@ -39,3 +39,51 @@ SQL
 sql_escape() {
     printf "%s" "$1" | sed "s/'/''/g"
 }
+
+# Query SerpApi GET /account for one key and emit its status as a single
+# tab-separated line so callers pick the columns they need:
+#
+#   http_code<TAB>account_status<TAB>plan_name<TAB>searches_per_month<TAB>plan_searches_left
+#
+# Guarantees:
+#   - Never blocks longer than ~15s (--max-time / --connect-timeout).
+#   - On any non-200 (timeout, dead network, bad key), emits sensible zeros
+#     and an http_NNN-style account_status so callers can treat it uniformly.
+#   - Numeric fields are coerced to integers (jq may emit null/non-numeric).
+#
+# Requires: curl, jq
+fetch_account() {
+    local key="$1" resp status_code body
+    local account_status plan_name searches_per_month plan_searches_left
+
+    resp=$(curl -s --max-time 15 --connect-timeout 5 -w '\n%{http_code}' \
+        -G 'https://serpapi.com/account' --data-urlencode "api_key=$key")
+    status_code=$(printf '%s' "$resp" | tail -n1)
+    body=$(printf '%s' "$resp" | sed '$d')
+
+    if [ "$status_code" = "200" ]; then
+        account_status=$(printf '%s' "$body" | jq -r '.account_status // "unknown"')
+        plan_name=$(printf '%s' "$body" | jq -r '.plan_name // ""')
+        searches_per_month=$(printf '%s' "$body" | jq -r '.searches_per_month // 0')
+        plan_searches_left=$(printf '%s' "$body" | jq -r '.plan_searches_left // 0')
+    else
+        account_status="http_${status_code}"
+        plan_name=""
+        searches_per_month=0
+        plan_searches_left=0
+    fi
+
+    # Guard against non-numeric jq output before arithmetic / SQL.
+    [[ "$searches_per_month" =~ ^[0-9]+$ ]] || searches_per_month=0
+    [[ "$plan_searches_left" =~ ^[0-9]+$ ]] || plan_searches_left=0
+
+    printf '%s\t%s\t%s\t%s\t%s\n' \
+        "$status_code" "$account_status" "$plan_name" \
+        "$searches_per_month" "$plan_searches_left"
+}
+
+# True (0) if an account_status string marks the key as restricted/unusable.
+# "verified email" accounts can't run searches, so they are never eligible.
+is_restricted() {
+    printf '%s' "$1" | grep -qi 'verified email'
+}
