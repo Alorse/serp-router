@@ -43,8 +43,11 @@ while IFS= read -r key; do
 
     # fetch_account returns one TSV row: http_code, account_status, plan_name,
     # searches_per_month, plan_searches_left (timeouts + numeric coercion built in).
-    IFS=$'\t' read -r status_code account_status plan_name _searches_per_month plan_searches_left \
-        < <(fetch_account "$key")
+    # Parse with awk re-joining on comma + IFS=',': IFS=$'\t' read collapses empty
+    # fields (e.g. plan_name on a non-200), misaligning the columns. plan_name may
+    # contain spaces, never commas.
+    IFS=',' read -r status_code account_status plan_name _searches_per_month plan_searches_left \
+        < <(fetch_account "$key" | awk -F'\t' '{print $1","$2","$3","$4","$5}')
 
     short="${key:0:12}…"
     if [ "$status_code" = "200" ]; then

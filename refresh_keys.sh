@@ -48,8 +48,17 @@ while IFS= read -r key; do
 
     # fetch_account returns one TSV row: http_code, account_status, plan_name,
     # searches_per_month, plan_searches_left (timeouts + numeric coercion built in).
-    IFS=$'\t' read -r status_code account_status _plan_name searches_per_month plan_searches_left \
-        < <(fetch_account "$key")
+    # Parse with awk re-joining on comma + IFS=',': IFS=$'\t' read collapses empty
+    # fields (e.g. plan_name on a non-200), misaligning the numeric columns and
+    # breaking the UPSERT. plan_name may contain spaces, never commas.
+    IFS=',' read -r status_code account_status _plan_name searches_per_month plan_searches_left \
+        < <(fetch_account "$key" | awk -F'\t' '{print $1","$2","$3","$4","$5}')
+
+    # Belt-and-suspenders: guarantee the two SQL-integers are real integers even
+    # if fetch_account's coercion is ever bypassed, so the UPSERT can't emit
+    # bare commas from an empty value.
+    [[ "$searches_per_month" =~ ^[0-9]+$ ]] || searches_per_month=0
+    [[ "$plan_searches_left" =~ ^[0-9]+$ ]] || plan_searches_left=0
 
     short="${key:0:12}…"
 
