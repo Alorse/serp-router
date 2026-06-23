@@ -30,6 +30,11 @@ if [ ! -f "$DB_FILE" ]; then
     exit 1
 fi
 
+# Ensure the schema exists even if keys.db was created empty (e.g. a stray
+# `touch`), so a missing table surfaces as a clean "no eligible keys" instead
+# of a raw SQL error. This is idempotent; it does not repair a corrupted file.
+init_db
+
 NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 # Atomic select-and-decrement in a single immediate transaction.
