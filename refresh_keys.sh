@@ -46,7 +46,9 @@ while IFS= read -r key; do
     [[ -z "$key" || "$key" == \#* ]] && continue
     N_TOTAL=$((N_TOTAL + 1))
 
-    resp=$(curl -s -w '\n%{http_code}' -G 'https://serpapi.com/account' --data-urlencode "api_key=$key")
+    # --max-time caps the whole request so a hung endpoint can't stall the
+    # daily cron indefinitely; --connect-timeout fails fast on dead DNS/network.
+    resp=$(curl -s --max-time 15 --connect-timeout 5 -w '\n%{http_code}' -G 'https://serpapi.com/account' --data-urlencode "api_key=$key")
     status_code=$(echo "$resp" | tail -n1)
     body=$(echo "$resp" | sed '$d')
 

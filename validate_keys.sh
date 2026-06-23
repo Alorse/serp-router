@@ -35,7 +35,9 @@ while IFS= read -r key; do
     # Skip blank lines and comment lines
     [[ -z "$key" || "$key" == \#* ]] && continue
 
-    resp=$(curl -s -w '\n%{http_code}' -G 'https://serpapi.com/account' --data-urlencode "api_key=$key")
+    # --max-time caps the whole request so one slow/hung key can't stall the
+    # whole report; --connect-timeout fails fast on dead DNS/network.
+    resp=$(curl -s --max-time 15 --connect-timeout 5 -w '\n%{http_code}' -G 'https://serpapi.com/account' --data-urlencode "api_key=$key")
     status_code=$(echo "$resp" | tail -n1)
     body=$(echo "$resp" | sed '$d')
 
