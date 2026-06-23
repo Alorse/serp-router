@@ -46,36 +46,19 @@ while IFS= read -r key; do
     [[ -z "$key" || "$key" == \#* ]] && continue
     N_TOTAL=$((N_TOTAL + 1))
 
-    # --max-time caps the whole request so a hung endpoint can't stall the
-    # daily cron indefinitely; --connect-timeout fails fast on dead DNS/network.
-    resp=$(curl -s --max-time 15 --connect-timeout 5 -w '\n%{http_code}' -G 'https://serpapi.com/account' --data-urlencode "api_key=$key")
-    status_code=$(echo "$resp" | tail -n1)
-    body=$(echo "$resp" | sed '$d')
+    # fetch_account returns one TSV row: http_code, account_status, plan_name,
+    # searches_per_month, plan_searches_left (timeouts + numeric coercion built in).
+    IFS=$'\t' read -r status_code account_status _plan_name searches_per_month plan_searches_left \
+        < <(fetch_account "$key")
 
     short="${key:0:12}…"
 
-    if [ "$status_code" = "200" ]; then
-        account_status=$(echo "$body" | jq -r '.account_status // "unknown"')
-        searches_per_month=$(echo "$body" | jq -r '.searches_per_month // 0')
-        plan_searches_left=$(echo "$body" | jq -r '.plan_searches_left // 0')
-
-        # "verified email" accounts are restricted — searches do NOT work, so
-        # mark them ineligible (same convention as validate_keys.sh).
-        if echo "$account_status" | grep -qi 'verified email'; then
-            eligible=0
-        else
-            eligible=1
-        fi
+    # Eligible = answered 200 AND not a "verified email" restricted account.
+    if [ "$status_code" = "200" ] && ! is_restricted "$account_status"; then
+        eligible=1
     else
-        account_status="http_${status_code}"
-        searches_per_month=0
-        plan_searches_left=0
         eligible=0
     fi
-
-    # Guard against non-numeric jq output before doing arithmetic / SQL.
-    [[ "$searches_per_month" =~ ^[0-9]+$ ]] || searches_per_month=0
-    [[ "$plan_searches_left" =~ ^[0-9]+$ ]] || plan_searches_left=0
 
     if [ "$eligible" = "1" ]; then
         N_ELIGIBLE=$((N_ELIGIBLE + 1))
