@@ -15,7 +15,9 @@ if [ ! -f "$KEYS_FILE" ]; then
     exit 1
 fi
 
-KEY_COUNT=$(grep -c '[^[:space:]]' "$KEYS_FILE" || true)
+# Count only real keys: skip blank lines and comments (#...), matching the
+# skip logic in the loop below so the header reflects what's actually checked.
+KEY_COUNT=$(grep -vE '^[[:space:]]*(#|$)' "$KEYS_FILE" | grep -c '[^[:space:]]' || true)
 if [ "$KEY_COUNT" = "0" ]; then
     echo "No keys found in $KEYS_FILE"
     exit 0
